@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VoiceGuard — Real-Time Voice Clone Detection</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%230D1321%22/><path d=%22M25 55 L35 45 L45 65 L55 30 L65 70 L75 45%22 stroke=%22%234FD8E8%22 stroke-width=%226%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/></svg>">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="app-shell">
+
+  <!-- ============ SIDEBAR ============ -->
+  <aside class="rail">
+    <div class="rail-brand">
+      <svg class="brand-mark" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M6 22 L12 14 L17 28 L23 6 L28 30 L34 16" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div class="brand-text">
+        <span class="brand-name">VoiceGuard</span>
+        <span class="brand-sub">Voice&nbsp;Clone&nbsp;Defense</span>
+      </div>
+    </div>
+
+    <nav class="rail-nav" aria-label="Primary">
+      <button class="rail-btn is-active" data-view="live">
+        <span class="rail-ico" aria-hidden="true">◉</span> Live Monitor
+      </button>
+      <button class="rail-btn" data-view="upload">
+        <span class="rail-ico" aria-hidden="true">▤</span> Analyze a Recording
+      </button>
+      <button class="rail-btn" data-view="log">
+        <span class="rail-ico" aria-hidden="true">☰</span> Incident Log
+        <span class="rail-count" id="logCount">0</span>
+      </button>
+      <button class="rail-btn" data-view="about">
+        <span class="rail-ico" aria-hidden="true">i</span> How Detection Works
+      </button>
+    </nav>
+
+    <div class="rail-status" id="engineStatus">
+      <span class="status-dot"></span>
+      <span class="status-text">Engine idle</span>
+    </div>
+  </aside>
+
+  <!-- ============ MAIN ============ -->
+  <main class="stage">
+
+    <!-- ---------- LIVE MONITOR ---------- -->
+    <section class="view is-active" id="view-live">
+      <header class="view-head">
+        <div>
+          <h1>Live call monitor</h1>
+          <p>Listens to a live microphone or call feed and scores every few seconds for synthetic-voice artifacts.</p>
+        </div>
+        <button class="btn btn-primary" id="micToggle">
+          <span id="micToggleLabel">Start listening</span>
+        </button>
+      </header>
+
+      <div class="live-grid">
+
+        <!-- Waveform + verdict -->
+        <div class="panel panel-wave">
+          <div class="panel-top">
+            <h2>Input signal</h2>
+            <span class="pill" id="micState">No input</span>
+          </div>
+          <canvas id="waveCanvas" height="140"></canvas>
+          <canvas id="spectroCanvas" height="90"></canvas>
+        </div>
+
+        <div class="panel panel-gauge">
+          <h2>Authenticity score</h2>
+          <div class="gauge-wrap">
+            <svg viewBox="0 0 200 120" class="gauge-svg">
+              <path d="M15 110 A85 85 0 0 1 185 110" class="gauge-track"/>
+              <path d="M15 110 A85 85 0 0 1 185 110" class="gauge-fill" id="gaugeFill"/>
+            </svg>
+            <div class="gauge-readout">
+              <span class="gauge-number" id="gaugeNumber">—</span>
+              <span class="gauge-label" id="gaugeLabel">awaiting audio</span>
+            </div>
+          </div>
+          <div class="verdict-banner" id="verdictBanner">
+            <strong id="verdictTitle">No verdict yet</strong>
+            <span id="verdictSub">Start listening to begin real-time analysis.</span>
+          </div>
+          <div class="prob-row">
+            <div class="prob-chip prob-human">
+              <span class="prob-num" id="humanProb">—</span>
+              <span class="prob-tag">Human voice</span>
+            </div>
+            <div class="prob-chip prob-ai">
+              <span class="prob-num" id="aiProb">—</span>
+              <span class="prob-tag">AI-generated</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Feature breakdown -->
+        <div class="panel panel-features">
+          <h2>Signal forensics</h2>
+          <ul class="feature-list" id="featureList">
+            <li data-key="pitch"><span class="f-name">Pitch stability</span><div class="f-bar"><i></i></div><span class="f-val">—</span></li>
+            <li data-key="flatness"><span class="f-name">Spectral flatness</span><div class="f-bar"><i></i></div><span class="f-val">—</span></li>
+            <li data-key="hf"><span class="f-name">High-freq artifacts</span><div class="f-bar"><i></i></div><span class="f-val">—</span></li>
+            <li data-key="cadence"><span class="f-name">Breath &amp; pause cadence</span><div class="f-bar"><i></i></div><span class="f-val">—</span></li>
+            <li data-key="jitter"><span class="f-name">Micro-jitter</span><div class="f-bar"><i></i></div><span class="f-val">—</span></li>
+            <li data-key="clarity"><span class="f-name">Harmonic clarity</span><div class="f-bar"><i></i></div><span class="f-val">—</span></li>
+          </ul>
+          <p class="hint" id="liveConfidenceNote">Scores update roughly every second while listening. Five consecutive high-risk windows trigger automatic prevention.</p>
+        </div>
+
+        <!-- Prevention actions -->
+        <div class="panel panel-actions">
+          <h2>Prevention controls</h2>
+          <div class="action-row">
+            <div>
+              <strong>Auto-block on detection</strong>
+              <p>Simulates cutting a call the instant a clone is confirmed.</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="autoBlockToggle" checked>
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </label>
+          </div>
+          <div class="action-row">
+            <div>
+              <strong>Caller verification challenge</strong>
+              <p>Prompts a live phrase repeat when risk crosses 40%.</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="challengeToggle" checked>
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </label>
+          </div>
+          <button class="btn btn-ghost" id="simulateAttackBtn">Simulate a spoofed-call sample</button>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ---------- UPLOAD / FILE ANALYSIS ---------- -->
+    <section class="view" id="view-upload">
+      <header class="view-head">
+        <div>
+          <h1>Analyze a recording</h1>
+          <p>Drop in any recorded voice clip, song, podcast snippet, or video's audio — a voicemail, a call recording, a suspicious forward — for a full forensic pass with an AI-generated percentage.</p>
+        </div>
+      </header>
+
+      <div class="upload-zone" id="dropZone">
+        <input type="file" id="fileInput" accept="audio/*,video/mp4,video/quicktime,video/3gpp,.mp3,.wav,.m4a,.ogg,.oga,.aac,.flac,.opus,.webm,.mp4,.mov,.3gp,.amr" hidden>
+        <svg viewBox="0 0 48 48" class="upload-ico"><path d="M24 6 L24 30 M14 16 L24 6 L34 16 M8 34 L8 40 A2 2 0 0 0 10 42 L38 42 A2 2 0 0 0 40 40 L40 34" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <p><strong>Drag any voice recording, song, or video clip here</strong> or tap to browse</p>
+        <span class="hint">MP3, WAV, M4A, OGG, AAC, FLAC, OPUS, MP4, MOV, 3GP, AMR · for video, the audio track is extracted and analyzed · everything runs in your browser, nothing is uploaded anywhere</span>
+      </div>
+
+      <div class="upload-result" id="uploadResult" hidden>
+        <div class="panel">
+          <div class="panel-top">
+            <h2 id="fileName">—</h2>
+            <span class="pill" id="fileMeta">—</span>
+          </div>
+          <canvas id="fileWaveCanvas" height="110"></canvas>
+        </div>
+
+        <div class="result-split">
+          <div class="panel panel-gauge">
+            <h2>Verdict</h2>
+            <div class="gauge-wrap">
+              <svg viewBox="0 0 200 120" class="gauge-svg">
+                <path d="M15 110 A85 85 0 0 1 185 110" class="gauge-track"/>
+                <path d="M15 110 A85 85 0 0 1 185 110" class="gauge-fill" id="fileGaugeFill"/>
+              </svg>
+              <div class="gauge-readout">
+                <span class="gauge-number" id="fileGaugeNumber">—</span>
+                <span class="gauge-label" id="fileGaugeLabel">—</span>
+              </div>
+            </div>
+            <div class="verdict-banner" id="fileVerdictBanner">
+              <strong id="fileVerdictTitle">—</strong>
+              <span id="fileVerdictSub">—</span>
+            </div>
+            <div class="prob-row">
+              <div class="prob-chip prob-human">
+                <span class="prob-num" id="fileHumanProb">—</span>
+                <span class="prob-tag">Human voice</span>
+              </div>
+              <div class="prob-chip prob-ai">
+                <span class="prob-num" id="fileAiProb">—</span>
+                <span class="prob-tag">AI-generated</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel panel-features">
+            <h2>Segment-by-segment risk</h2>
+            <canvas id="segmentCanvas" height="130"></canvas>
+            <p class="hint">Each bar is a ~1s window. Taller / redder bars mark segments that look synthetic.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- INCIDENT LOG ---------- -->
+    <section class="view" id="view-log">
+      <header class="view-head">
+        <div>
+          <h1>Incident log</h1>
+          <p>Every detection event from this session, newest first.</p>
+        </div>
+        <button class="btn btn-ghost" id="exportLogBtn">Export CSV</button>
+      </header>
+
+      <div class="panel">
+        <table class="log-table">
+          <thead>
+            <tr><th>Time</th><th>Source</th><th>Score</th><th>Verdict</th><th>Confidence</th><th>Action taken</th></tr>
+          </thead>
+          <tbody id="logBody">
+            <tr class="log-empty"><td colspan="6">No incidents recorded yet — analysis events will appear here.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ---------- ABOUT ---------- -->
+    <section class="view" id="view-about">
+      <header class="view-head">
+        <div>
+          <h1>How the detection works</h1>
+          <p>A transparent look at what this prototype checks, and what a production system would add.</p>
+        </div>
+      </header>
+
+      <div class="about-grid">
+        <div class="panel">
+          <h2>The signal, in six checks</h2>
+          <ol class="about-list">
+            <li><strong>Pitch stability.</strong> Real voices wobble slightly from breath and muscle control; many vocoders output an unnaturally steady fundamental frequency.</li>
+            <li><strong>Spectral flatness.</strong> Synthesised speech tends toward a smoother, more uniform frequency spectrum than the noisy, irregular spectrum of a human vocal tract.</li>
+            <li><strong>High-frequency artifacts.</strong> Neural vocoders often leave faint periodic energy above 6&nbsp;kHz that isn't present in natural speech.</li>
+            <li><strong>Breath &amp; pause cadence.</strong> Cloned audio frequently lacks natural breath sounds and has mechanically even pause lengths.</li>
+            <li><strong>Micro-jitter &amp; shimmer.</strong> Tiny frame-to-frame amplitude and frequency variations are a fingerprint of a real larynx and are hard for models to fully reproduce.</li>
+            <li><strong>Harmonic clarity.</strong> A rough proxy for harmonic-to-noise ratio — near-perfect, textbook-clean periodicity with almost no noise floor is a mild synthetic tell for many vocoders, while natural mic recordings usually sit in a broad, moderately-clear band.</li>
+          </ol>
+        </div>
+        <div class="panel">
+          <h2>Prototype vs. production</h2>
+          <p>This build runs entirely in the browser with the Web Audio API, combining the six heuristics above into a single weighted score with an accompanying <strong>confidence rating</strong> (low / medium / high) — fast, private, and works offline, which is ideal for a hackathon demo.</p>
+          <p>The confidence rating matters as much as the score: it drops when a clip has too little clear voice, when the features disagree with each other, or when there simply isn't enough audio to judge — so the app never dresses up a weak read as a certain one.</p>
+          <p>A deployed version would replace the hand-tuned heuristics with a trained classifier (e.g. an AASIST or RawNet2-style network) fine-tuned on anti-spoofing datasets such as ASVspoof, running as a lightweight edge model in the calling app or telecom gateway, with the browser demo kept as an explainable front end.</p>
+        </div>
+        <div class="panel panel-wide">
+          <h2>Prevention pipeline</h2>
+          <div class="pipeline">
+            <div class="pipe-step"><span>1</span>Capture audio window</div>
+            <div class="pipe-step"><span>2</span>Extract forensic features</div>
+            <div class="pipe-step"><span>3</span>Score &amp; classify</div>
+            <div class="pipe-step"><span>4</span>Challenge or block</div>
+            <div class="pipe-step"><span>5</span>Log &amp; alert user</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="js/detector.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
